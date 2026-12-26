@@ -218,8 +218,10 @@ Needs `git`, `cmake`, `ninja`, a C++ compiler, `curl` and the NVIDIA CUDA Toolki
 ./scripts/run_a100.sh server       # OpenAI-compatible API on 127.0.0.1:8080, API key required
 ```
 
+This uses normal Qwen (`ggml-org/Qwen4-35B-A3B-GGUF`, `Q4_K_M`). For the Cyber model (`sergiogmn/Qwen4-35B-A3B-Cyber-GGUF`) used in this repository's benchmarks, add `--cyber` to each command. Cyber is a third-party edit that refuses less. Its model card also reports that it follows instructions hidden in its input more often (18.4% vs 4.6%), so do not use it as an agent on untrusted content.
+
 - **Source:** `scripts/prepare_llama_src.sh` checks out one pinned upstream commit, applies the rollup plus `patches/hardening/`, and stops unless the resulting source matches a recorded git tree hash.
-- **Model:** pinned to one Hugging Face revision and checked with SHA-256. This proves it is the published file, not that its author is trustworthy.
+- **Models:** each is pinned to one Hugging Face revision and checked with SHA-256 (`scripts/a100_models.sh`). This proves it is the published file, not that its author is trustworthy.
 - **Server:** `run_a100.sh` creates an API key in `~/.config/qwen4/api_key` and refuses options that would open the server up. The build has no web UI, because the prebuilt one is an unpinned download. For remote use, tunnel it: `ssh -L 8080:127.0.0.1:8080 <host>`.
 - **Draft model:** this repository does not name a source for the DFlash2 draft GGUF that the peak-speed results use, so setup does not download one. Pass your own with `--drafter <file>`.
 - **CUDA status:** compiles with GCC 13 and CUDA 12.8 for `sm_80`. No A100 results are recorded for the `9c6a37dab` rollup, so setup runs `test-backend-ops` on the GPU and stops on a mismatch.
@@ -473,6 +475,7 @@ python3 scripts/splice_fable_eval.py --state /content/state_33m_n7_compact.state
 │   ├── apply_patches.sh                               # Reproducible macOS Metal patch-apply + Release builder
 │   ├── prepare_llama_src.sh                           # Pinned llama.cpp checkout + patches, verified by tree hash
 │   ├── colab_a100_setup.sh                            # Linux/CUDA A100 build, GPU tests & checksummed model download
+│   ├── a100_models.sh                                 # Pinned A100 models: normal Qwen (default) and Cyber
 │   ├── run_a100.sh                                    # Linux A100 launcher (CLI / loopback server with API key)
 │   ├── colab_a100_gauntlet.sh                         # Automated multi-depth A100 gauntlet runner
 │   ├── run_qwen4_m3pro.sh                             # Turnkey macOS lossless launcher (CLI / Server / Vision / 8M)

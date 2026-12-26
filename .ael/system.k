@@ -749,6 +749,7 @@ impl.Bind(ref.component("patch_overlay")) {
         impl.file("scripts/apply_patches.sh", purpose = "macOS Metal Ninja Release build script over the verified source tree.")
         impl.file("scripts/prepare_llama_src.sh", purpose = "Pinned upstream checkout, patch application and tree-hash verification.")
         impl.file("patches/hardening/0001-gate-draft-lora-http-endpoint.patch", purpose = "Registers POST /draft-lora-adapters only when LLAMA_DRAFT_LORA_HTTP=1.")
+        impl.file("scripts/a100_models.sh", purpose = "Pinned model URLs, sizes and SHA-256 values: normal Qwen by default, Cyber as an option.")
         impl.file("scripts/run_a100.sh", purpose = "Linux A100 launcher: CLI, or loopback-only server with an API key.")
         impl.file("scripts/colab_a100_setup.sh", purpose = "Linux/CUDA A100 Ninja builder over the verified source tree, with GPU tests and checksummed model download.")
         impl.file("patches/0064-darksnail-morse-mad-shield-perhead-li-cvsa-telemetry.patch", purpose = "Patch 0064 implementing disjoint Morse-MAD peak shielding, per-head LI_HEAD_BONUS, and CVSA telemetry.")

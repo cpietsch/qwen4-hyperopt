@@ -4,7 +4,10 @@
 # Runs as a normal user and installs nothing on the system. If a tool is missing it says so
 # and stops. Everything is written below WORK_DIR.
 #
-# Usage: ./scripts/colab_a100_setup.sh
+# Usage: ./scripts/colab_a100_setup.sh [--cyber]
+#   --cyber     Download the Cyber model instead of normal Qwen (see a100_models.sh)
+#
+# Environment:
 #   WORK_DIR    Where llama.cpp/ and models/ go (default: this repository; on Colab: /content)
 #   CUDA_ARCH   CUDA architectures to build (default: 80 = A100; H100 is 90)
 #   JOBS        Parallel build jobs (default: all cores; lower it if the compiler runs out of memory)
@@ -20,13 +23,20 @@ MODEL_DIR="${MODEL_DIR:-$WORK_DIR/models}"
 CUDA_ARCH="${CUDA_ARCH:-80}"
 JOBS="${JOBS:-$(nproc)}"
 
-# Pinned model: change all four together.
-MODEL_FILE="${MODEL_FILE:-Qwen4-35B-A3B-Cyber-Q4_K_M.gguf}"
-MODEL_URL="${MODEL_URL:-https://huggingface.co/sergiogmn/Qwen4-35B-A3B-Cyber-GGUF/resolve/4a7254bd60caa6093cab3ca59bed1d59dae09bb0/$MODEL_FILE}"
-MODEL_SHA256="${MODEL_SHA256:-ec9f7bb8f191c4e89771199f17a8f32d0472d8fcd2707f4c9daffeab073e6d4a}"
-MODEL_BYTES="${MODEL_BYTES:-32891809632}"
+CHOICE=qwen
+RUN_HINT="./scripts/run_a100.sh cli"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --cyber) CHOICE=cyber; RUN_HINT="$RUN_HINT --cyber"; shift ;;
+        *)       die "unknown option: $1 (usage: $(basename "$0") [--cyber])" ;;
+    esac
+done
+# shellcheck source=scripts/a100_models.sh
+source "$ROOT_DIR/scripts/a100_models.sh"
+select_model "$CHOICE"
 
 gpu=0
 echo "=== [1/5] Checking tools ==="
@@ -94,27 +104,37 @@ if [ "${SKIP_MODEL:-0}" = 1 ]; then
     echo "Skipped (SKIP_MODEL=1)."
 else
     mkdir -p "$MODEL_DIR"
-    model="$MODEL_DIR/$MODEL_FILE"
-    file="$model"
-    if [ ! -f "$model" ]; then
-        file="$model.part"
+    need=0
+    for entry in "${MODEL_FILES[@]}"; do
+        read -r name bytes _ <<< "$entry"
+        [ -f "$MODEL_DIR/$name" ] && continue
         have=0
-        if [ -f "$file" ]; then have="$(stat -c %s "$file")"; fi
-        free_kb="$(df -Pk "$MODEL_DIR" | awk 'NR==2 {print $4}')"
-        if [ $(( (MODEL_BYTES - have) / 1024 )) -gt "$free_kb" ]; then
-            die "not enough free disk space in $MODEL_DIR for the model"
-        fi
-        if [ "$have" -lt "$MODEL_BYTES" ]; then
-            echo "Downloading $MODEL_FILE (resumes if interrupted) ..."
-            curl -fL --proto '=https' --retry 5 -C - -o "$file" "$MODEL_URL"
-        fi
+        if [ -f "$MODEL_DIR/$name.part" ]; then have="$(stat -c %s "$MODEL_DIR/$name.part")"; fi
+        need=$((need + bytes - have))
+    done
+    free_kb="$(df -Pk "$MODEL_DIR" | awk 'NR==2 {print $4}')"
+    if [ $((need / 1024)) -gt "$free_kb" ]; then
+        die "not enough free disk space in $MODEL_DIR: $((need / 1000000000)) GB needed"
     fi
-    echo "Verifying checksum ..."
-    if ! echo "$MODEL_SHA256  $file" | sha256sum -c --quiet -; then
-        die "checksum mismatch: do not use $file. Delete it and run this script again."
-    fi
-    [ "$file" = "$model" ] || mv "$file" "$model"
-    echo "Model verified: $model"
+    for entry in "${MODEL_FILES[@]}"; do
+        read -r name bytes sha <<< "$entry"
+        file="$MODEL_DIR/$name"
+        if [ ! -f "$file" ]; then
+            file="$file.part"
+            have=0
+            if [ -f "$file" ]; then have="$(stat -c %s "$file")"; fi
+            if [ "$have" -lt "$bytes" ]; then
+                echo "Downloading $name (resumes if interrupted) ..."
+                curl -fL --proto '=https' --retry 5 -C - -o "$file" "$MODEL_URL/$name"
+            fi
+        fi
+        echo "Verifying $name ..."
+        if ! echo "$sha  $file" | sha256sum -c --quiet -; then
+            die "checksum mismatch: do not use $file. Delete it and run this script again."
+        fi
+        [ "$file" = "$MODEL_DIR/$name" ] || mv "$file" "$MODEL_DIR/$name"
+    done
+    echo "Model verified: $MODEL_DIR/${MODEL_FILES[0]%% *}"
 fi
 
-echo "=== Done. Next: ./scripts/run_a100.sh cli ==="
+echo "=== Done. Next: $RUN_HINT ==="

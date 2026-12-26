@@ -8,7 +8,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK_DIR="${WORK_DIR:-$ROOT_DIR}"
 BIN_DIR="${BIN_DIR:-$WORK_DIR/llama.cpp/build/bin}"
-MODEL="${MODEL:-$WORK_DIR/models/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf}"
+MODEL_DIR="${MODEL_DIR:-$WORK_DIR/models}"
+MODEL="${MODEL:-}"
+CHOICE=qwen
 DRAFTER="${DRAFTER:-}"
 KEY_FILE="${KEY_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/qwen4/api_key}"
 CTX=32768
@@ -23,7 +25,8 @@ Usage: $(basename "$0") cli|server [options] [-- extra llama.cpp options]
 
   --ctx <n>         Context size in tokens (default: $CTX)
   --port <n>        Server port (default: $PORT)
-  --model <file>    Model GGUF
+  --cyber           Use the Cyber model instead of normal Qwen
+  --model <file>    Use another model GGUF (for a split model, its first file)
   --drafter <file>  Optional DFlash2 draft model GGUF, for higher speed. Only use one you trust.
   -h, --help        Show this help
 EOF
@@ -49,11 +52,24 @@ while [ $# -gt 0 ]; do
                 --drafter) DRAFTER="$2" ;;
             esac
             shift 2 ;;
+        --cyber)   CHOICE=cyber; shift ;;
         -h|--help) usage; exit 0 ;;
         --)        shift; EXTRA=("$@"); break ;;
         *)         die "unknown option: $1 (put llama.cpp options after --)" ;;
     esac
 done
+
+SETUP_HINT="./scripts/colab_a100_setup.sh"
+if [ "$CHOICE" = cyber ]; then SETUP_HINT="$SETUP_HINT --cyber"; fi
+if [ -z "$MODEL" ]; then
+    # shellcheck source=scripts/a100_models.sh
+    source "$ROOT_DIR/scripts/a100_models.sh"
+    select_model "$CHOICE"
+    for entry in "${MODEL_FILES[@]}"; do
+        [ -f "$MODEL_DIR/${entry%% *}" ] || die "model file missing: $MODEL_DIR/${entry%% *}. Run $SETUP_HINT first."
+    done
+    MODEL="$MODEL_DIR/${MODEL_FILES[0]%% *}"
+fi
 
 # llama.cpp takes the last value it sees, so these would silently undo the settings below.
 for a in ${EXTRA[@]+"${EXTRA[@]}"}; do
