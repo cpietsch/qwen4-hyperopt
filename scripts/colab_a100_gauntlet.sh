@@ -2,11 +2,13 @@
 # Reproducible A100/CUDA 0K -> 4M YaRN Hyperoptimization Gauntlet for Qwen4-35B-A3B + DFlash2
 set -euo pipefail
 
-LLAMA_DIR="${LLAMA_DIR:-/content/llama.cpp}"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WORK_DIR="${WORK_DIR:-$ROOT_DIR}"   # same meaning as in colab_a100_setup.sh; on Colab: /content
+LLAMA_DIR="${LLAMA_DIR:-$WORK_DIR/llama.cpp}"
 BIN="$LLAMA_DIR/build/bin"
-MODEL="${MODEL:-/content/models/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf}"
-DRAFTER="${DRAFTER:-/content/models/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf}"
-OUT_DIR="${OUT_DIR:-/content/a100_results}"
+MODEL="${MODEL:-$WORK_DIR/models/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf}"
+DRAFTER="${DRAFTER:-$WORK_DIR/models/Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf}"
+OUT_DIR="${OUT_DIR:-$WORK_DIR/a100_results}"
 mkdir -p "$OUT_DIR"
 
 GPU_NAME=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -n1)

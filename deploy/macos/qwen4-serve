@@ -11,7 +11,8 @@ fi
 BIN_DIR="$ENGINE_HOME/current/bin"
 LIB_DIR="$ENGINE_HOME/current/lib"
 
-HOST="${HOST:-127.0.0.1}"
+# Always loopback: only qwen4-proxy talks to this port. config.env HOST is the proxy address.
+BACKEND_HOST="127.0.0.1"
 PORT="${QWEN4_BIND_PORT:-${BACKEND_PORT:-18441}}"
 MODEL_ALIAS="${MODEL_ALIAS:-qwen4-cyber}"
 MODEL="${MODEL:-$ENGINE_HOME/models/Qwen4-35B-A3B-Cyber-Q4_K_M.gguf}"
@@ -202,7 +203,7 @@ exec "$BIN_DIR/llama-server" \
     --spec-draft-n-max "$DRAFT_MAX" \
     --spec-draft-n-min 0 \
     --spec-draft-p-min 0 \
-    --host "$HOST" \
+    --host "$BACKEND_HOST" \
     --port "$PORT" \
     --cors-origins "localhost" \
     -np "$PARALLEL" \

@@ -198,15 +198,32 @@ Building on top of the Gigacontext foundation (`0001–0069`), `Patches 0070–0
 ### Build the Patched Fork
 
 ```bash
-# macOS Apple Silicon (Metal 3 — applies 1-step rollup over upstream llama.cpp 9c6a37dab & runs tests)
+# macOS Apple Silicon (Metal 3 — verified rollup over upstream llama.cpp 9c6a37dab & runs tests)
 RUN_TESTS=1 ./scripts/apply_patches.sh
 
-# Linux / NVIDIA CUDA (Ampere sm_80+ A100 / Ada / Hopper — applies overlay & builds with Ninja)
+# Linux / NVIDIA A100 (no root needed — see "Linux / A100: Safe Setup" below)
 ./scripts/colab_a100_setup.sh
 
 # Audit any GGUF model's exact active bytes/token and physical memory-bandwidth roofline
 python3 scripts/inspect_gguf.py Qwen4-35B-A3B-Cyber-Q4_K_M.gguf --bw 150
 ```
+
+### Linux / A100: Safe Setup
+
+Needs `git`, `cmake`, `ninja`, a C++ compiler, `curl` and the NVIDIA CUDA Toolkit (`nvcc` on `PATH`), plus about 33 GB of free disk space for the model and room for the build. Run it as a normal user.
+
+```bash
+./scripts/colab_a100_setup.sh      # verified source, build, GPU tests, model download with checksum
+./scripts/run_a100.sh cli          # interactive chat, no network port
+./scripts/run_a100.sh server       # OpenAI-compatible API on 127.0.0.1:8080, API key required
+```
+
+- **Source:** `scripts/prepare_llama_src.sh` checks out one pinned upstream commit, applies the rollup plus `patches/hardening/`, and stops unless the resulting source matches a recorded git tree hash.
+- **Model:** pinned to one Hugging Face revision and checked with SHA-256. This proves it is the published file, not that its author is trustworthy.
+- **Server:** `run_a100.sh` creates an API key in `~/.config/qwen4/api_key` and refuses options that would open the server up. For remote use, tunnel it: `ssh -L 8080:127.0.0.1:8080 <host>`.
+- **Draft model:** this repository does not name a source for the DFlash2 draft GGUF that the peak-speed results use, so setup does not download one. Pass your own with `--drafter <file>`.
+- **CUDA status:** no A100 results are recorded for the `9c6a37dab` rollup, so setup runs `test-backend-ops` on the GPU and stops on a mismatch.
+- On Colab, set `WORK_DIR=/content`.
 
 ### Apple Silicon (`M3 Pro 36 GB`) Recipes
 
@@ -228,6 +245,8 @@ LLAMA_QSA_COMPACT_IDX=1 LLAMA_QSA_IDX_TYPE=q4_0 GGML_METAL_TOP_K_EXPAND=8 \
 ```
 
 ### Linux / `NVIDIA A100-SXM4-80GB` Recipes
+
+These use `bench_longctx_dflash2` (`scripts/bench_longctx_dflash2.cpp`), which `colab_a100_setup.sh` does not build.
 
 ```bash
 # 1. All-Time 0K Record (322.59 t/s steady / 427.31 t/s codegen peak, p50 = 12.65 ms!)
@@ -276,7 +295,7 @@ python3 scripts/splice_fable_eval.py --state /content/state_33m_n7_compact.state
 | `LLAMA_DFLASH2_CONF_TEMP=<T>` | target `temp` | `Patch 0066` decoupled softmax temperature for the `tau`-gate `p_cum` check ONLY (preserves exact `argmax` & `q_probs`). |
 | `LLAMA_DFLASH2_BYPASS=1` | `0` (opt-in) | `Patch 0066` Adaptive DFlash2 bypass: 8-step rolling `spec_tps` vs EWMA `M=1` baseline; bypass `<0.92×`, exponential reprobe `48/96/192` tok (`>=1.05×` re-engage). |
 | `LLAMA_PLE_CACHE=1\|0` | `1` (on) | `Patch 0067` `44.04 MB` (`524K`-slot, `LLAMA_PLE_CACHE_SLOTS_LOG2=19`) lock-free seqlock cache over `TENSOR_READ_LAZY` `per_layer_token_embd.weight` (`LLAMA_PLE_CACHE_STATS=1` logs hit rate). |
-| `LLAMA_DFLASH2_LORA=<path[:scale]>` | unset | `Patch 0069` startup draft LoRA adapter(s) for `ctx_dft` (also hot-swappable live via `GET/POST /draft-lora-adapters` in `~13 ms` cold / `0.12 ms` warm keeping target KV & GDN intact). |
+| `LLAMA_DFLASH2_LORA=<path[:scale]>` | unset | `Patch 0069` startup draft LoRA adapter(s) for `ctx_dft` (also hot-swappable live via `GET/POST /draft-lora-adapters`; `POST` loads a client-supplied file path, so it needs `LLAMA_DRAFT_LORA_HTTP=1`; in `~13 ms` cold / `0.12 ms` warm keeping target KV & GDN intact). |
 | `LLAMA_SERVER_IDLE_THINK_COMPACT=1` | `0` (opt-in) | `Patch 0068` `llama-server` async preemptible `512`-tok (`_CHUNK`, `_MIN=16`) post-turn `<think>`-strip KV compaction on idle slots (`7.30×` faster multi-turn TTFT). |
 | `GGML_METAL_PROFILE=1` | `0` | Hardware `GPUStartTime`/`GPUEndTime` per-op Metal profiler (zero overhead when unset). |
 | `GGML_METAL_RESIDENCY_KEEP_ALIVE_S` | `600` (`deploy`) | `Patch 0072` idle seconds before calling `MTLResidencySet endResidency` to yield wired VRAM (also fires immediately on macOS VM pressure). |
@@ -452,7 +471,9 @@ python3 scripts/splice_fable_eval.py --state /content/state_33m_n7_compact.state
 ├── scripts/
 │   ├── apple_pmgr_duty.mm                             # Zero-root Apple Silicon PMGR hardware duty-cycle & IOReport energy CLI
 │   ├── apply_patches.sh                               # Reproducible macOS Metal patch-apply + Release builder
-│   ├── colab_a100_setup.sh                            # Automated Linux/CUDA A100 patch + Ninja builder
+│   ├── prepare_llama_src.sh                           # Pinned llama.cpp checkout + patches, verified by tree hash
+│   ├── colab_a100_setup.sh                            # Linux/CUDA A100 build, GPU tests & checksummed model download
+│   ├── run_a100.sh                                    # Linux A100 launcher (CLI / loopback server with API key)
 │   ├── colab_a100_gauntlet.sh                         # Automated multi-depth A100 gauntlet runner
 │   ├── run_qwen4_m3pro.sh                             # Turnkey macOS lossless launcher (CLI / Server / Vision / 8M)
 │   ├── inspect_gguf.py                                # Universal GGUF byte-audit & roofline calculator

@@ -159,6 +159,20 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+case "$MODE" in
+    server*)
+        case "$HOST" in
+            127.0.0.1|localhost|::1) ;;
+            *)
+                if [[ " ${EXTRA_ARGS[*]:-} " != *" --api-key"* ]]; then
+                    echo "ERROR: --host $HOST exposes the server to the network. Add an API key: -- --api-key-file <file>" >&2
+                    exit 1
+                fi
+                ;;
+        esac
+        ;;
+esac
+
 if [ ! -f "$MODEL" ]; then
     echo "ERROR: Target GGUF not found: $MODEL" >&2
     exit 1
@@ -309,6 +323,7 @@ case "$MODE" in
             "${DRAFT_FLAGS[@]}" \
             --host "$HOST" \
             --port "$PORT" \
+            --cors-origins localhost \
             -np "$PARALLEL" \
             -cram "$CACHE_RAM" \
             "${SERVER_EXTRA[@]}" \
@@ -322,6 +337,7 @@ case "$MODE" in
             -ctk q8_0 -ctv q8_0 \
             --host "$HOST" \
             --port "$PORT" \
+            --cors-origins localhost \
             -np 4 \
             "${EXTRA_ARGS[@]}"
         ;;
@@ -332,6 +348,7 @@ case "$MODE" in
             -ctk q8_0 -ctv q8_0 -kvu \
             --host "$HOST" \
             --port "$PORT" \
+            --cors-origins localhost \
             -np 16 \
             "${EXTRA_ARGS[@]}"
         ;;

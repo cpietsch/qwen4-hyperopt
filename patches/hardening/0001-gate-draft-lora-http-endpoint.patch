@@ -1,0 +1,32 @@
+Hardening: do not register POST /draft-lora-adapters unless LLAMA_DRAFT_LORA_HTTP=1.
+
+The endpoint (Patch 0069) loads a file path supplied by the HTTP client. Applied after
+patches/rollup/qwen4-hyperopt-over-9c6a37dab.patch by scripts/prepare_llama_src.sh.
+
+diff --git a/tools/server/server.cpp b/tools/server/server.cpp
+index 49aeeacf2..4883fc451 100644
+--- a/tools/server/server.cpp
++++ b/tools/server/server.cpp
+@@ -18,6 +18,8 @@
+ #include <algorithm>
+ #include <atomic>
+ #include <clocale>
++#include <cstdlib>
++#include <cstring>
+ #include <exception>
+ #include <mutex>
+ #include <signal.h>
+@@ -252,7 +254,12 @@ static void server_register_routes(server_http_context & ctx_http, server_routes
+     ctx_http.get ("/lora-adapters",            ex_wrapper(routes.get_lora_adapters));
+     ctx_http.post("/lora-adapters",            ex_wrapper(routes.post_lora_adapters));
+     ctx_http.get ("/draft-lora-adapters",      ex_wrapper(routes.get_draft_lora_adapters));
+-    ctx_http.post("/draft-lora-adapters",      ex_wrapper(routes.post_draft_lora_adapters));
++    // Hardening: this endpoint opens a file path chosen by the HTTP client, so it is not registered by default.
++    // LLAMA_DFLASH2_LORA still loads a draft LoRA at startup without it.
++    const char * draft_lora_http = std::getenv("LLAMA_DRAFT_LORA_HTTP");
++    if (draft_lora_http != nullptr && std::strcmp(draft_lora_http, "1") == 0) {
++        ctx_http.post("/draft-lora-adapters",  ex_wrapper(routes.post_draft_lora_adapters));
++    }
+     // Patch 0074: transparent consensual activation steering & scoped consent leases
+     ctx_http.get ("/steering-vector",          ex_wrapper(routes.get_steering_vector));
+     ctx_http.post("/steering-vector",          ex_wrapper(routes.post_steering_vector));

@@ -550,12 +550,12 @@ ael.Flow("high_entropy_corpus_stitch_flow") {
 
 ael.Flow("patch_overlay_build_flow") {
     title = "Clean patch replay and verification build"
-    statement = "Replays patches 0001..0065 onto upstream llama.cpp 03ab4fa, builds Release binaries, and runs backend and greedy checks."
+    statement = "Applies the rollup and hardening patches onto pinned upstream llama.cpp 9c6a37dab, verifies the source tree hash, builds Release binaries, and runs backend and greedy checks."
     mode = "pipeline"
     trigger = "Developer invokes scripts/apply_patches.sh or scripts/colab_a100_setup.sh"
     steps = [
         ael.Step(ref.component("patch_overlay")) {
-            action = "Resets branch to 03ab4fa when REAPPLY=1, applies patches/*.patch with git am --3way, and compiles Ninja Release targets."
+            action = "scripts/prepare_llama_src.sh checks out 9c6a37dab, applies the rollup and patches/hardening, requires the recorded git tree hash, then the build script compiles Ninja Release targets."
         }
         ael.Step(ref.component("llama_cpp_engine")) {
             action = "Executes test-backend-ops across SSM_CONV, Q8_0/Q4_K MUL_MAT, MUL_MAT_ID, TOP_K, and LIGHTNING_INDEXER."
@@ -746,8 +746,11 @@ ael.Assumption("cuda_p0062_p0064_parity_pending_gpu") {
 
 impl.Bind(ref.component("patch_overlay")) {
     code = [
-        impl.file("scripts/apply_patches.sh", purpose = "macOS Metal patch-replay and Ninja Release build script over upstream 03ab4fa.")
-        impl.file("scripts/colab_a100_setup.sh", purpose = "Linux/CUDA A100 automated patch-overlay apply and Ninja builder.")
+        impl.file("scripts/apply_patches.sh", purpose = "macOS Metal Ninja Release build script over the verified source tree.")
+        impl.file("scripts/prepare_llama_src.sh", purpose = "Pinned upstream checkout, patch application and tree-hash verification.")
+        impl.file("patches/hardening/0001-gate-draft-lora-http-endpoint.patch", purpose = "Registers POST /draft-lora-adapters only when LLAMA_DRAFT_LORA_HTTP=1.")
+        impl.file("scripts/run_a100.sh", purpose = "Linux A100 launcher: CLI, or loopback-only server with an API key.")
+        impl.file("scripts/colab_a100_setup.sh", purpose = "Linux/CUDA A100 Ninja builder over the verified source tree, with GPU tests and checksummed model download.")
         impl.file("patches/0064-darksnail-morse-mad-shield-perhead-li-cvsa-telemetry.patch", purpose = "Patch 0064 implementing disjoint Morse-MAD peak shielding, per-head LI_HEAD_BONUS, and CVSA telemetry.")
         impl.file("patches/0065-streaming-write-through-cold-state-checkpoint-resume.patch", purpose = "Latest patch implementing streaming write-through cold-state checkpoint and resume.")
     ]
@@ -762,7 +765,7 @@ impl.Bind(ref.component("lean_formalization")) {
 
 impl.Bind(ref.interface("patch_overlay_contract")) {
     code = [
-        impl.file("scripts/apply_patches.sh", purpose = "Enforces replay from BASE_COMMIT=03ab4fa using git am --3way across patches/*.patch.")
+        impl.file("scripts/prepare_llama_src.sh", purpose = "Enforces BASE_COMMIT=9c6a37dab, the rollup and hardening patches, and the expected git tree hash.")
         impl.file("docs/architecture/darksnail-morse-cvsa-design.md", purpose = "Architecture and mathematical specification for Patch 0064 invariants.")
     ]
 }
