@@ -1,0 +1,102 @@
+Build fixes: make the rollup compile on Linux with GCC and CUDA.
+
+The rollup was only built on macOS after moving to upstream 9c6a37dab.
+- ggml-backend.cpp: include <mutex>.
+- bitplane-q8: use common-context.cuh (upstream split common.cuh) and include <memory>.
+- dsv4-hc.cu: drop a stray "affine" condition from dsv4_hc_post_cuda, which has no such mode.
+- lightning-indexer.cu: li_tie_rescue_q4_kernel takes li_head_bonus_params like the other
+  kernels (Patch 0064 missed it) and applies the per-head weights the same way.
+
+diff --git a/ggml/src/ggml-backend.cpp b/ggml/src/ggml-backend.cpp
+index e620861..3be381a 100644
+--- a/ggml/src/ggml-backend.cpp
++++ b/ggml/src/ggml-backend.cpp
+@@ -21,6 +21,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <algorithm>
++#include <mutex>
+ #include <unordered_map>
+ #include <unordered_set>
+ #include <vector>
+diff --git a/ggml/src/ggml-cuda/bitplane-q8.cu b/ggml/src/ggml-cuda/bitplane-q8.cu
+index d5e7ca6..0d8488c 100644
+--- a/ggml/src/ggml-cuda/bitplane-q8.cu
++++ b/ggml/src/ggml-cuda/bitplane-q8.cu
+@@ -3,6 +3,7 @@
+ #include <cmath>
+ #include <cstdlib>
+ #include <cstring>
++#include <memory>
+ #include <mutex>
+ #include <unordered_map>
+ 
+diff --git a/ggml/src/ggml-cuda/bitplane-q8.cuh b/ggml/src/ggml-cuda/bitplane-q8.cuh
+index f0f44d1..b0b9ead 100644
+--- a/ggml/src/ggml-cuda/bitplane-q8.cuh
++++ b/ggml/src/ggml-cuda/bitplane-q8.cuh
+@@ -1,6 +1,6 @@
+ #pragma once
+ 
+-#include "common.cuh"
++#include "common-context.cuh"
+ 
+ // Exact 2-Stage Bit-Plane Q8_0 LM Head for CUDA (sm_75+, optimized for sm_80/89/90/120).
+ // Splits Q8_0 weights into coalesced (d, hi4) [18 B/blk, 1.89x smaller] + lo4 [16 B/blk],
+diff --git a/ggml/src/ggml-cuda/dsv4-hc.cu b/ggml/src/ggml-cuda/dsv4-hc.cu
+index cb8bcb5..c15877b 100644
+--- a/ggml/src/ggml-cuda/dsv4-hc.cu
++++ b/ggml/src/ggml-cuda/dsv4-hc.cu
+@@ -878,7 +878,7 @@ static void dsv4_hc_post_cuda(ggml_backend_cuda_context & ctx, ggml_tensor * dst
+     const int64_t sd0 = nbd0 / sizeof(T), sd1 = nbd1 / sizeof(T), sd2 = nbd2 / sizeof(T);
+ 
+     if constexpr (std::is_same_v<T, float>) {
+-        const bool aligned_vec4 = !affine && (n_embd % 4 == 0) && (n_tokens <= 65535) && (hc <= 8) &&
++        const bool aligned_vec4 = (n_embd % 4 == 0) && (n_tokens <= 65535) && (hc <= 8) &&
+             sx0 == 1 && sr0 == 1 && sd0 == 1 &&
+             (sx1 % 4 == 0) && (sr1 % 4 == 0) && (sr2 % 4 == 0) && (sd1 % 4 == 0) && (sd2 % 4 == 0) &&
+             (((uintptr_t) x->data & 15) == 0) && (((uintptr_t) residual->data & 15) == 0) && (((uintptr_t) dst->data & 15) == 0);
+diff --git a/ggml/src/ggml-cuda/lightning-indexer.cu b/ggml/src/ggml-cuda/lightning-indexer.cu
+index 5dc978c..17a24c5 100644
+--- a/ggml/src/ggml-cuda/lightning-indexer.cu
++++ b/ggml/src/ggml-cuda/lightning-indexer.cu
+@@ -3950,7 +3950,7 @@ static __global__ void li_tie_rescue_q4_kernel(
+         size_t nbk2,
+         size_t nbw1,
+         size_t nbm1,
+-        float head_bonus) {
++        li_head_bonus_params head_bonus) {
+     const int ib = blockIdx.x;
+     if (gt_cnt[ib] >= k_top || tie_cnt[ib] <= tie_cap) {
+         return;
+@@ -3986,7 +3986,7 @@ static __global__ void li_tie_rescue_q4_kernel(
+         bnd_s = make_int2(mb[0], mb[1]);
+     }
+     if (tid < 4) {
+-        w_s[tid] = ((const float *) ((const char *) W + ib * nbw1))[tid];
++        w_s[tid] = li_apply_head_weight(((const float *) ((const char *) W + ib * nbw1))[tid], tid, head_bonus);
+     }
+     if (n_batch == 1) {
+         if (tid < 128) {
+@@ -4113,8 +4113,8 @@ static __global__ void li_tie_rescue_q4_kernel(
+                 const float v2 = (acc2 > 0.0f ? acc2 : 0.0f) * w_s[2];
+                 const float v3 = (acc3 > 0.0f ? acc3 : 0.0f) * w_s[3];
+                 s = v0 + v1 + v2 + v3;
+-                if (head_bonus != 0.0f) {
+-                    s += head_bonus * fmaxf(fmaxf(v0, v1), fmaxf(v2, v3));
++                if (head_bonus.scalar != 0.0f) {
++                    s += head_bonus.scalar * fmaxf(0.0f, fmaxf(fmaxf(v0, v1), fmaxf(v2, v3)));
+                 }
+             } else {
+                 float dk[4];
+@@ -4150,8 +4150,8 @@ static __global__ void li_tie_rescue_q4_kernel(
+                 }
+                 // Pairwise tree matches lightning_indexer_kernel_imma_q4_multi __shfl_xor_sync(4/8) bit-for-bit
+                 s = (vh[0] + vh[1]) + (vh[2] + vh[3]);
+-                if (head_bonus != 0.0f) {
+-                    s += head_bonus * fmaxf(fmaxf(vh[0], vh[1]), fmaxf(vh[2], vh[3]));
++                if (head_bonus.scalar != 0.0f) {
++                    s += head_bonus.scalar * fmaxf(0.0f, fmaxf(fmaxf(vh[0], vh[1]), fmaxf(vh[2], vh[3])));
+                 }
+             }
+             is_eq = (s == thresh);

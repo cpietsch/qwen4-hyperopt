@@ -14,13 +14,14 @@ set -euo pipefail
 
 UPSTREAM_URL="https://github.com/ggml-org/llama.cpp.git"
 BASE_COMMIT="9c6a37dab2ee86d34a054ec69a984fc26c108d56"
-EXPECTED_TREE="4b781c7cc868523b871e459e9950342c52126116"
+EXPECTED_TREE="766a5b7c35bc2793d4143908679574a9533ab161"
 BRANCH="qwen4-verified"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PATCHES=(
     "$ROOT_DIR/patches/rollup/qwen4-hyperopt-over-9c6a37dab.patch"
     "$ROOT_DIR/patches/hardening/0001-gate-draft-lora-http-endpoint.patch"
+    "$ROOT_DIR/patches/hardening/0002-fix-linux-cuda-build.patch"
 )
 
 die() { echo "ERROR: $*" >&2; exit 1; }
