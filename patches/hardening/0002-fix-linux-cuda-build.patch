@@ -6,6 +6,7 @@ The rollup was only built on macOS after moving to upstream 9c6a37dab.
 - dsv4-hc.cu: drop a stray "affine" condition from dsv4_hc_post_cuda, which has no such mode.
 - lightning-indexer.cu: li_tie_rescue_q4_kernel takes li_head_bonus_params like the other
   kernels (Patch 0064 missed it) and applies the per-head weights the same way.
+- mtmd-subcontext.cpp: include <algorithm> and <cstring> before first use.
 
 diff --git a/ggml/src/ggml-backend.cpp b/ggml/src/ggml-backend.cpp
 index e620861..3be381a 100644
@@ -100,3 +101,17 @@ index 5dc978c..17a24c5 100644
                  }
              }
              is_eq = (s == thresh);
+diff --git a/tools/mtmd/mtmd-subcontext.cpp b/tools/mtmd/mtmd-subcontext.cpp
+index fa9a009..96dc737 100644
+--- a/tools/mtmd/mtmd-subcontext.cpp
++++ b/tools/mtmd/mtmd-subcontext.cpp
+@@ -1,6 +1,9 @@
+ #include "mtmd-subcontext.h"
+ #include "mtmd.h"
+ 
++#include <algorithm>
++#include <cstring>
++
+ static thread_local std::vector<int32_t> g_qwen3vl_active_cells;
+ 
+ void mtmd_qwen3vl_set_active_cells(const int32_t * cell_ids, int32_t n_cells) {

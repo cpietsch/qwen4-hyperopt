@@ -14,7 +14,7 @@ set -euo pipefail
 
 UPSTREAM_URL="https://github.com/ggml-org/llama.cpp.git"
 BASE_COMMIT="9c6a37dab2ee86d34a054ec69a984fc26c108d56"
-EXPECTED_TREE="766a5b7c35bc2793d4143908679574a9533ab161"
+EXPECTED_TREE="79f0ef9392ede30c5a111b0a39938a1ad56c197c"
 BRANCH="qwen4-verified"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

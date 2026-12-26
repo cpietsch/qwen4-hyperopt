@@ -220,9 +220,9 @@ Needs `git`, `cmake`, `ninja`, a C++ compiler, `curl` and the NVIDIA CUDA Toolki
 
 - **Source:** `scripts/prepare_llama_src.sh` checks out one pinned upstream commit, applies the rollup plus `patches/hardening/`, and stops unless the resulting source matches a recorded git tree hash.
 - **Model:** pinned to one Hugging Face revision and checked with SHA-256. This proves it is the published file, not that its author is trustworthy.
-- **Server:** `run_a100.sh` creates an API key in `~/.config/qwen4/api_key` and refuses options that would open the server up. For remote use, tunnel it: `ssh -L 8080:127.0.0.1:8080 <host>`.
+- **Server:** `run_a100.sh` creates an API key in `~/.config/qwen4/api_key` and refuses options that would open the server up. The build has no web UI, because the prebuilt one is an unpinned download. For remote use, tunnel it: `ssh -L 8080:127.0.0.1:8080 <host>`.
 - **Draft model:** this repository does not name a source for the DFlash2 draft GGUF that the peak-speed results use, so setup does not download one. Pass your own with `--drafter <file>`.
-- **CUDA status:** no A100 results are recorded for the `9c6a37dab` rollup, so setup runs `test-backend-ops` on the GPU and stops on a mismatch.
+- **CUDA status:** compiles with GCC 13 and CUDA 12.8 for `sm_80`. No A100 results are recorded for the `9c6a37dab` rollup, so setup runs `test-backend-ops` on the GPU and stops on a mismatch.
 - On Colab, set `WORK_DIR=/content`.
 
 ### Apple Silicon (`M3 Pro 36 GB`) Recipes
